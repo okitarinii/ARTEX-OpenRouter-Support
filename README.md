@@ -297,8 +297,8 @@ worker remains confined to the intent it claimed.
 
 ### Platform
 
-- **LLM profiles with failover**: Anthropic, OpenAI, OpenAI-compatible relays and keyless Ollama;
-  multiple profiles per task with automatic failover.
+- **LLM profiles with failover**: Anthropic, OpenAI, OpenAI-compatible relays, OpenRouter and keyless
+  Ollama; multiple profiles per task with automatic failover.
 - **Token accounting**: per-task and per-session usage, cache reads/writes, and an LLM record view
   for every call.
 - **MCP servers, skills, memory and a workspace**: extend the agent with remote tools and reusable
@@ -502,7 +502,7 @@ runtime supports it.
 **LLM**: `export ANTHROPIC_API_KEY=sk-...` (or `OPENAI_API_KEY`), or configure it in the UI's
 "LLM Configuration" page, which can also add a local Ollama server as a keyless provider (format
 "Ollama", default base URL `http://127.0.0.1:11434/v1`). Optional:
-`ARTEX_LLM_PROVIDER` (`anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ARTEX_LLM_MODEL`,
+`ARTEX_LLM_PROVIDER` (`anthropic | openai | openai-responses | ollama | bedrock-gateway | openrouter`), `ARTEX_LLM_MODEL`,
 `ARTEX_LLM_BASE_URL`, `ARTEX_LLM_PROXY`.
 
 **Base URL gotcha**: for the Anthropic format, enter the host **without** `/v1` (for example
@@ -517,6 +517,16 @@ root, paste the key, then click the **↻** button next to *Model* to load the p
 catalog (`GET /v1/models`) and pick a model; models the provider adds later appear on the
 next refresh. For example, [NotHoly](https://notholy.com) (offensive-security models) uses
 base URL `https://api.notholy.com/v1` with an API key from its console.
+
+**OpenRouter**: select **OpenRouter** in System → LLM for [OpenRouter](https://openrouter.ai),
+an OpenAI-compatible aggregator that proxies many vendors behind one endpoint. The base URL
+defaults to `https://openrouter.ai/api/v1`; paste an API key from the OpenRouter dashboard, then
+click the **↻** button next to *Model* to load the catalog and pick a model. OpenRouter chooses
+the model per request from a `vendor/model` slug (for example `openai/gpt-4o` or
+`anthropic/claude-sonnet-4`), not from the dashboard. ARTEX automatically sends OpenRouter's
+optional `HTTP-Referer` / `X-Title` app-attribution headers. For environment-based setup, set
+`ARTEX_LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY`, and `ARTEX_LLM_MODEL` (the slug);
+`ARTEX_LLM_BASE_URL` is optional and defaults to the OpenRouter endpoint.
 
 **Bedrock gateway**: select **Bedrock gateway** in System → LLM for a gateway that
 exposes the Bedrock `InvokeModel` and `InvokeModelWithResponseStream` paths and accepts

@@ -64,10 +64,11 @@ const MAX_TOKENS_FIELD_HINTS: Record<string, string> = {
   anthropic: t("Only selectable for the openai format. Anthropic's field name is fixed as max_tokens."),
   "openai-responses": t("Only selectable for the openai format. The Responses API's field name is fixed as max_output_tokens."),
   ollama: t("Only selectable for the openai format. Ollama's field name is fixed as max_tokens."),
+  openrouter: t("Only selectable for the openai format. OpenRouter normalizes the cap to max_tokens."),
 };
 // LLM profile formats. The default in the create form is "anthropic"; "ollama" is the
 // keyless local-server format (base URL defaults to http://127.0.0.1:11434/v1).
-type ProfileFormat = "anthropic" | "openai" | "openai-responses" | "ollama" | "bedrock-gateway";
+type ProfileFormat = "anthropic" | "openai" | "openai-responses" | "ollama" | "bedrock-gateway" | "openrouter";
 const OLLAMA_DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1";
 const EFFORT_LEVELS: { value: string; label: string }[] = [
   { value: NONE, label: t("Not sent (default)") },
@@ -371,7 +372,7 @@ function ProfileSheet({
     if (!open) return;
     setName(profile?.name ?? "");
     setFormat(
-      profile?.format === "openai" || profile?.format === "openai-responses" || profile?.format === "ollama" || profile?.format === "bedrock-gateway"
+      profile?.format === "openai" || profile?.format === "openai-responses" || profile?.format === "ollama" || profile?.format === "bedrock-gateway" || profile?.format === "openrouter"
         ? profile.format
         : "anthropic",
     );
@@ -535,6 +536,10 @@ function ProfileSheet({
     keyLabel = "Bearer token";
     basePlaceholder = "https://gateway.example.com/bedrock";
     if (keyHint) keyPlaceholder = t("Set ({hint}); leave empty to keep it", { hint: keyHint });
+  } else if (format === "openrouter") {
+    keyPlaceholder = "sk-or-…";
+    basePlaceholder = "https://openrouter.ai/api/v1";
+    if (keyHint) keyPlaceholder = t("Set ({hint}); leave empty to keep it", { hint: keyHint });
   } else if (keyHint) {
     keyPlaceholder = t("Set ({hint}); leave empty to keep it", { hint: keyHint });
   }
@@ -584,6 +589,7 @@ function ProfileSheet({
                   <SelectItem value="openai-responses">OpenAI (Responses API)</SelectItem>
                   <SelectItem value="ollama">{t("Ollama (local, no key needed)")}</SelectItem>
                   <SelectItem value="bedrock-gateway">Bedrock gateway</SelectItem>
+                  <SelectItem value="openrouter">OpenRouter</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -595,7 +601,7 @@ function ProfileSheet({
               <Input
                 id="p-model"
                 className="font-mono"
-                placeholder={format === "ollama" ? "llama3.2" : "claude-opus-4-8"}
+                placeholder={format === "ollama" ? "llama3.2" : format === "openrouter" ? "openai/gpt-4o" : "claude-opus-4-8"}
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
               />

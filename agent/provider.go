@@ -146,6 +146,13 @@ const (
 const FormatOllama llm.Format = "ollama"
 const FormatBedrockGateway llm.Format = "bedrock-gateway"
 
+// FormatOpenRouter marks an OpenRouter profile (https://openrouter.ai), an
+// OpenAI-API-compatible aggregator. On the wire it speaks llm.FormatOpenAI; the
+// distinct sentinel lets NewProvider force our own default base URL (so an empty
+// base URL never silently falls back to OpenAI's public endpoint) and attach
+// OpenRouter's app-attribution headers. See NewProvider and openrouter.go.
+const FormatOpenRouter llm.Format = "openrouter"
+
 // DefaultOllamaBaseURL is the base of Ollama's OpenAI-compatible endpoint the
 // provider appends /chat/completions to. Must never end up empty: with an
 // empty BaseURL, the SDK would fall back to OpenAI's public endpoint.
@@ -156,6 +163,11 @@ const DefaultOllamaBaseURL = "http://127.0.0.1:11434/v1"
 // falling back to OPENAI_API_KEY (which would silently ship a real cloud key
 // to the local server) and keeps the header stable.
 const ollamaPlaceholderKey = "ollama"
+
+// DefaultOpenRouterBaseURL is the root of OpenRouter's OpenAI-compatible API that
+// the provider appends /chat/completions to. Must never end up empty: with an empty
+// BaseURL the SDK would fall back to OpenAI's public endpoint with this profile's key.
+const DefaultOpenRouterBaseURL = "https://openrouter.ai/api/v1"
 
 // normalizeOllamaBaseURL maps whatever the operator typed onto the /v1 root the
 // OpenAI-compatible provider expects: it strips a pasted "/chat/completions"
@@ -170,6 +182,18 @@ func normalizeOllamaBaseURL(raw string) string {
 	}
 	if !strings.HasSuffix(b, "/v1") {
 		b += "/v1"
+	}
+	return b
+}
+
+// normalizeOpenRouterBaseURL defaults an empty value to DefaultOpenRouterBaseURL and
+// tolerates a pasted full endpoint URL by stripping a trailing "/chat/completions".
+// It does NOT append "/v1": OpenRouter's API root is "/api/v1", not "/v1", so only
+// the empty-value default matters; a non-empty value is used as the operator typed it.
+func normalizeOpenRouterBaseURL(raw string) string {
+	b := strings.TrimRight(strings.TrimSuffix(strings.TrimSpace(raw), "/chat/completions"), "/")
+	if b == "" {
+		return DefaultOpenRouterBaseURL
 	}
 	return b
 }
@@ -234,6 +258,7 @@ func FromEnv() (Config, bool) {
 	prov := strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_LLM_PROVIDER")))
 	anthKey := os.Getenv("ANTHROPIC_API_KEY")
 	oaiKey := os.Getenv("OPENAI_API_KEY")
+	orKey := os.Getenv("OPENROUTER_API_KEY")
 
 	if prov == "" {
 		switch {
@@ -241,6 +266,8 @@ func FromEnv() (Config, bool) {
 			prov = "anthropic"
 		case oaiKey != "":
 			prov = "openai"
+		case orKey != "":
+			prov = "openrouter"
 		default:
 			return Config{}, false
 		}
@@ -266,6 +293,13 @@ func FromEnv() (Config, bool) {
 		c.APIKey = oaiKey
 		if c.Model == "" {
 			c.Model = "gpt-5"
+		}
+	case "openrouter":
+		c.Format = FormatOpenRouter
+		c.APIKey = orKey
+		c.BaseURL = normalizeOpenRouterBaseURL(c.BaseURL)
+		if c.Model == "" {
+			c.Model = "openai/gpt-4o"
 		}
 	case "ollama":
 		c.Format = FormatOllama
@@ -325,6 +359,15 @@ func ConfigFrom(provider, model, baseURL, apiKey, proxy string) Config {
 		if c.Model == "" {
 			c.Model = "gpt-5"
 		}
+	case "openrouter":
+		c.Format = FormatOpenRouter
+		// OpenRouter serves OpenAI Chat Completions at /api/v1; the provider appends
+		// "/chat/completions". Never leave the base empty: an empty BaseURL would let
+		// the SDK fall back to OpenAI's public endpoint with this profile's key.
+		c.BaseURL = normalizeOpenRouterBaseURL(c.BaseURL)
+		if c.Model == "" {
+			c.Model = "openai/gpt-4o"
+		}
 	case "ollama":
 		c.Format = FormatOllama
 		// Ollama's OpenAI-compatible endpoint lives at /v1 and the provider
@@ -372,6 +415,8 @@ func (c Config) Provider() string {
 		return "ollama"
 	case FormatBedrockGateway:
 		return "bedrock-gateway"
+	case FormatOpenRouter:
+		return "openrouter"
 	}
 	return "anthropic"
 }
@@ -400,6 +445,18 @@ func (c Config) NewProvider() (llm.Provider, error) {
 		if strings.TrimSpace(apiKey) == "" {
 			apiKey = ollamaPlaceholderKey
 		}
+	}
+	// OpenRouter speaks OpenAI Chat Completions on the wire. Force our default base
+	// URL when empty (never fall back to OpenAI's public endpoint) and wrap the
+	// transport so every request carries ARTEX's app-attribution headers.
+	if wireFormat == FormatOpenRouter {
+		wireFormat = llm.FormatOpenAI
+		if strings.TrimSpace(baseURL) == "" {
+			baseURL = DefaultOpenRouterBaseURL
+		}
+		qt := client.Transport.(quotaAwareTransport)
+		qt.base = &openRouterTransport{base: qt.base}
+		client.Transport = qt
 	}
 	if wireFormat == FormatBedrockGateway {
 		headers, err := validateBedrockGateway(baseURL, apiKey, c.Model, c.CustomHeaders)

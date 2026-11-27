@@ -122,7 +122,7 @@ func TestLLMModelsDoesNotEchoUpstreamErrorBody(t *testing.T) {
 		map[string]string{"api.public.example": upstream.Listener.Addr().String()},
 		(&net.Dialer{Control: newModelURLGuard(s).blockDial}).DialContext,
 	)
-	for _, provider := range []string{"openai", "anthropic", "ollama"} {
+	for _, provider := range []string{"openai", "anthropic", "ollama", "openrouter"} {
 		resp := postJSON(t, s.pgListModels, "/api/llm/models", map[string]any{
 			"provider": provider, "base_url": "http://api.public.example/v1", "api_key": "sk-public",
 		})
